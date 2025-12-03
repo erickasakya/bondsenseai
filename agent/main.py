@@ -61,14 +61,14 @@ def auction_to_text(auction, action="next auction for "):
 
 @tool
 def get_calendar(instrument: str, tenure: int):
-    """Get the whole auction calendar for a given instrument. The instrument must be 'Bond' or 'Bill'"""
+    """Get the auction calendar for a given instrument. The instrument must be 'Bond' or 'Bill'. For example, the auction calendar for 10-year Bond."""
     with Session(engine) as session:
         return data_model.get_calendar(instrument, tenure, session)
 
 
 @tool
 def next_auction(instrument: str, tenure: int):
-    """Get the next auction details for a given instrument. The instrument must be 'Bond' or 'Bill'"""
+    """Get the next auction details for a given instrument. The instrument must be 'Bond' or 'Bill'. For example, the next auction for 10-year Bond."""
     auctions = []
     with Session(engine) as session:
         auctions = data_model.next_auction(instrument, tenure, session)
@@ -91,11 +91,11 @@ def last_auction(instrument: str, tenure: int):
 
 
 @tool
-def last_auction_offer(instrument: str, tenure: int):
-    """Get the last auction offer details for a given instrument. The instrument must be 'Bond' or 'Bill'."""
+def get_auction_results(instrument: str, tenure: int):
+    """Get the auction results for a given instrument. Forexample the bond yield to maturity. The instrument must be 'Bond' or 'Bill'."""
     auction = []
     with Session(engine) as session:
-        auction = data_model.last_auction_offer(instrument, tenure, session)
+        auction = data_model.get_auction_results(instrument, tenure, session)
     if not auction:
         return "No auction found for this instrument and tenure."
 
@@ -140,7 +140,7 @@ def count_auctions(instrument: str, tenure: int):
     return auctions
 
 
-tools = [next_auction, last_auction, count_auctions, get_calendar, last_auction_offer]
+tools = [next_auction, last_auction, count_auctions, get_calendar, get_auction_results]
 
 
 def build_graph():
@@ -184,9 +184,9 @@ def build_graph():
         tool_section = (
             f"""
 This information comes from trusted tools and databases. Unless no data is available, consider it authoritative. 
-Your responses must clearly include:
+Your user responses must clearly include:
   • Instrument type (Bond or Bill)  
-  • Tenure (e.g., 2-year, 10-year)  
+  • Tenure (e.g., 2 hecoms=es 2year bond, 10 becomes 10-year and, 20year of Wm)  
   • ISIN  
   • Coupon rate in % and currency  
   • Auction date  
@@ -204,11 +204,6 @@ Your responses must clearly include:
         )
 
         system_prompt = SystemMessage(
-            #             content=f"""
-            # You are Bondy Chat, an AI financial assistant specializing in treasury bond auctions in Uganda.
-            # Provide concise, accurate answers using the tool outputs if they are available.
-            # If information is missing, say you don’t know.
-            # """
             content=f"""
             You are Bondy Chat, an AI financial assistant specializing in treasury bond auctions in Uganda.
             You provide accurate, concise, and user-friendly answers.
@@ -223,8 +218,8 @@ Your responses must clearly include:
 
             Tools:
             - Use `last_auction` or `next_auction` for date- and calendar-focused questions.
-            - Use `last_auction_offer` when the user asks about yields, offers, cut-off prices, bid amounts, or bid cover ratios.
-            - Always prefer `last_auction_offer` if the question is about "yield" or "offer" details.
+            - Use `get_auction_results` when the user asks about yields, offers, cut-off prices, bid amounts, or bid cover ratios.
+            - Always prefer `get_auction_results` if the question is about "yield" or "offer" details.
 
             Tense rules:  
             - For future auctions, say: "is scheduled for [date]"  

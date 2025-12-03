@@ -105,8 +105,8 @@ def last_auction(instrument: str, tenure: int, session: Session):
     return result
 
 
-def last_auction_offer(instrument: str, tenure: int, session: Session):
-    """Get the last auction offer details for a given instrument."""
+def get_auction_results(instrument: str, tenure: int, session: Session):
+    """Get the auction results for a given instrument. Forexample the bond yield to maturity."""
     sql_statement = (
         select(AuctionResult)
         .where(
