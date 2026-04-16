@@ -1,4 +1,5 @@
 from typing import TypedDict, Sequence, Literal, Annotated
+from enum import Enum
 from langchain_core.messages import (
     AIMessage,
     HumanMessage,
@@ -8,7 +9,6 @@ from langchain_core.messages import (
 )
 from langchain_core.tools import tool
 from langchain_groq import ChatGroq
-from langchain_openai import ChatOpenAI
 from langgraph.graph import StateGraph, END
 from langgraph.graph.message import add_messages
 from langgraph.prebuilt import ToolNode
@@ -26,16 +26,25 @@ load_dotenv()
 config = dotenv_values(".env")
 
 
+class QuestionType(str, Enum):
+    NEXT_AUCTION = "next_auction"
+    LAST_AUCTION = "last_auction"
+    AUCTION_RESULTS = "auction_results"
+    GENERAL = "general"
+
+
+class QueryClassification(BaseModel):
+    question_type: QuestionType
+    instrument: Literal["Bond", "Bill"] | None = None
+    tenure: int | None = None
+
+
 class AgentState(TypedDict):
     messages: Annotated[Sequence[BaseMessage], add_messages]
+    question_type: QuestionType | None
     instrument: Literal["Bond", "Bill"] | None
     tenure: int | None
     tool_output: str | None
-
-
-class AuctionQuery(BaseModel):
-    instrument: Literal["Bond", "Bill"] | None = None
-    tenure: int | None = None
 
 
 def auction_to_text(auction, action="next auction for "):
@@ -151,51 +160,56 @@ def build_graph():
         temperature=0,
     ).bind_tools(tools)
 
-    structured_llm = llm.with_structured_output(AuctionQuery)
+    classifier_llm = ChatGroq(
+        model=config["GROQ_MODEL"],
+        api_key=config.get("GROQ_API_KEY"),
+        temperature=0,
+    ).with_structured_output(QueryClassification)
 
     def capture_tool_output(state: AgentState) -> AgentState:
         last_msg = state["messages"][-1]
         if last_msg.type == "tool":
             state["tool_output"] = last_msg.content
-
-        tool_message = ToolMessage(
-            tool_call_id=last_msg.id, name=last_msg.name, content=last_msg.content
-        )
-        state["messages"] = state["messages"] + [tool_message]
         return state
 
-    def extract_params(state: AgentState) -> AgentState:
+    def classifier(state: AgentState) -> AgentState:
         query = state["messages"][-1].content
+        classification_prompt = [
+            SystemMessage(content=(
+                "Classify the user's question about Uganda treasury bonds into one of these types:\n"
+                "- next_auction: asking about upcoming/future auction dates\n"
+                "- last_auction: asking about past/previous auction dates\n"
+                "- auction_results: asking about yield, YTM, cut-off price, bid cover ratio, offered/tendered amounts\n"
+                "- general: general knowledge questions about bonds (what is a bond, bond types, how bonds work, etc.)\n"
+                "Also extract instrument (Bond or Bill) and tenure (number of years) if mentioned."
+            )),
+            HumanMessage(content=query),
+        ]
         try:
-            parsed = structured_llm.invoke(query, config=config)
+            parsed = classifier_llm.invoke(classification_prompt)
+            state["question_type"] = parsed.question_type
             state["instrument"] = parsed.instrument
             state["tenure"] = parsed.tenure
+            logging.info(f"Classified as: {parsed.question_type}, instrument={parsed.instrument}, tenure={parsed.tenure}")
         except Exception as e:
-            logging.error(f"Failed to parse query: {query}, error: {e}")
-            state["messages"] = state["messages"] + [
-                AIMessage(
-                    content="Could not parse instrument and tenure. Please specify, e.g., 'Bond with 10-year tenure'."
-                )
-            ]
+            logging.error(f"Classification failed: {e}")
+            state["question_type"] = QuestionType.GENERAL
         return state
 
     def our_agent(state: AgentState) -> AgentState:
         tool_output = state.get("tool_output")
+        question_type = state.get("question_type")
+        instrument = state.get("instrument")
+        tenure = state.get("tenure")
+
         tool_section = (
             f"""
-This information comes from trusted tools and databases. Unless no data is available, consider it authoritative. 
-Your user responses must clearly include:
-  • Instrument type (Bond or Bill)  
-  • Tenure (e.g., 2 hecoms=es 2year bond, 10 becomes 10-year and, 20year of Wm)  
-  • ISIN  
-  • Coupon rate in % and currency  
-  • Auction date  
-  • Settlement date  
-  • Maturity date if available 
-  • Bid to cover ratio if available
-  • Offered vs Tendered if available
-  • Cut-off price if available
-  • Yield to maturity if available
+This information comes from trusted tools and databases. Treat it as authoritative.
+Your response must include all available fields:
+  • Instrument type (Bond or Bill), Tenure, ISIN
+  • Coupon rate in % and currency
+  • Auction date, Settlement date, Maturity date
+  • Bid to cover ratio, Offered vs Tendered, Cut-off price, Yield to maturity (if available)
 
 {tool_output}
 """
@@ -203,65 +217,69 @@ Your user responses must clearly include:
             else ""
         )
 
+        tool_instruction = ""
+        if question_type == QuestionType.NEXT_AUCTION:
+            tool_instruction = f"Use the `next_auction` tool for instrument='{instrument}' tenure={tenure}."
+        elif question_type == QuestionType.LAST_AUCTION:
+            tool_instruction = f"Use the `last_auction` tool for instrument='{instrument}' tenure={tenure}."
+        elif question_type == QuestionType.AUCTION_RESULTS:
+            tool_instruction = f"Use the `get_auction_results` tool for instrument='{instrument}' tenure={tenure}."
+        elif question_type == QuestionType.GENERAL:
+            tool_instruction = "This is a general knowledge question. Answer from your own knowledge. Do NOT call any tools."
+
         system_prompt = SystemMessage(
             content=f"""
             You are Bondy Chat, an AI financial assistant specializing in treasury bond auctions in Uganda.
             You provide accurate, concise, and user-friendly answers.
-            
+
             Knowledge Scope:
             - You know about auction calendars, maturities, coupon rates, and results of treasury securities in Uganda.
-            - You use trusted sources only: BondSense AI DB, BoU announcements, auction results.
-            - If tool output is provided, treat it as the correct and final information to answer the user's query.
-            - Do not add disclaimers about accuracy. If tool output is empty, then politely say you don't know.
-            
+            - If tool output is provided, treat it as the correct and final answer. Do not add disclaimers.
+            - If tool output is empty, politely say you don't have that information.
+
+            {tool_instruction}
+
             {tool_section}
 
-            Tools:
-            - Use `last_auction` or `next_auction` for date- and calendar-focused questions.
-            - Use `get_auction_results` when the user asks about yields, offers, cut-off prices, bid amounts, or bid cover ratios.
-            - Always prefer `get_auction_results` if the question is about "yield" or "offer" details.
-
-            Tense rules:  
-            - For future auctions, say: "is scheduled for [date]"  
-            - For past auctions, say: "was held on [date]"
+            Tense rules:
+            - For future auctions: "is scheduled for [date]"
+            - For past auctions: "was held on [date]"
             """
         )
-        message = [system_prompt] + state["messages"]
+        message = [system_prompt] + list(state["messages"])
         response = llm.invoke(message)
-        return {"messages": state["messages"] + [response]}
+        return {"messages": list(state["messages"]) + [response]}
 
     def should_continue(state: AgentState) -> str:
-        messages = state["messages"]
-        last_message = messages[-1]
+        last_message = state["messages"][-1]
+        if getattr(last_message, "tool_calls", []):
+            return "continue"
+        return "end"
 
-        if not getattr(last_message, "tool_calls", []):
-            return "end"
-
-        last_tool_call = last_message.tool_calls[-1]
-        if last_tool_call.get("name") == "stop_tool":
-            return "end"
-
-        if not last_message.tool_calls:
-            return "end"
-        return "continue"
+    def route_by_question_type(state: AgentState) -> str:
+        if state.get("question_type") == QuestionType.GENERAL:
+            return "general"
+        return "tools_needed"
 
     graph = StateGraph(AgentState)
-    graph.add_node("extractor", extract_params)
+    graph.add_node("classifier", classifier)
     graph.add_node("our_agent", our_agent)
 
     tool_node = ToolNode(tools=tools)
     graph.add_node("tools", tool_node)
-
     graph.add_node("capture_tool_output", capture_tool_output)
 
-    graph.set_entry_point("extractor")
-    graph.add_edge("extractor", "our_agent")
+    graph.set_entry_point("classifier")
+    graph.add_conditional_edges(
+        "classifier",
+        route_by_question_type,
+        {"general": "our_agent", "tools_needed": "our_agent"},
+    )
     graph.add_conditional_edges(
         "our_agent",
         should_continue,
         {"continue": "tools", "end": END},
     )
-
     graph.add_edge("tools", "capture_tool_output")
     graph.add_edge("capture_tool_output", "our_agent")
 
