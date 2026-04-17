@@ -69,40 +69,43 @@ def auction_to_text(auction, action="next auction for "):
 
 
 @tool
-def get_calendar(instrument: str, tenure: int):
-    """Get the auction calendar for a given instrument. The instrument must be 'Bond' or 'Bill'. For example, the auction calendar for 10-year Bond."""
+def get_calendar(instrument: str, tenure: int | None = None):
+    """Get the auction calendar for a given instrument. The instrument must be 'Bond' or 'Bill'. tenure is the number of years e.g. 10 for a 10-year Bond. Ask the user to specify tenure if not provided."""
+    if tenure is None:
+        return "Please specify the tenure (number of years) for the instrument, e.g. 10 for a 10-year Bond."
     with Session(engine) as session:
         return data_model.get_calendar(instrument, tenure, session)
 
 
 @tool
-def next_auction(instrument: str, tenure: int):
-    """Get the next auction details for a given instrument. The instrument must be 'Bond' or 'Bill'. For example, the next auction for 10-year Bond."""
-    auctions = []
+def next_auction(instrument: str, tenure: int | None = None):
+    """Get the next auction details for a given instrument. The instrument must be 'Bond' or 'Bill'. tenure is the number of years e.g. 10 for a 10-year Bond. Ask the user to specify tenure if not provided."""
+    if tenure is None:
+        return "Please specify the tenure (number of years) for the instrument, e.g. 10 for a 10-year Bond."
     with Session(engine) as session:
         auctions = data_model.next_auction(instrument, tenure, session)
     if not auctions:
         return "No auction found for this instrument and tenure."
-
     return auction_to_text(auctions)
 
 
 @tool
-def last_auction(instrument: str, tenure: int):
-    """Get the last auction date for a given instrument. The instrument must be 'Bond' or 'Bill'."""
-    auctions = []
+def last_auction(instrument: str, tenure: int | None = None):
+    """Get the last auction date for a given instrument. The instrument must be 'Bond' or 'Bill'. tenure is the number of years e.g. 10 for a 10-year Bond. Ask the user to specify tenure if not provided."""
+    if tenure is None:
+        return "Please specify the tenure (number of years) for the instrument, e.g. 10 for a 10-year Bond."
     with Session(engine) as session:
         auctions = data_model.last_auction(instrument, tenure, session)
     if not auctions:
         return "No auction found for this instrument and tenure."
-    return auctions
     return auction_to_text(auctions, action="last auction for ")
 
 
 @tool
-def get_auction_results(instrument: str, tenure: int):
-    """Get the auction results for a given instrument. Forexample the bond yield to maturity. The instrument must be 'Bond' or 'Bill'."""
-    auction = []
+def get_auction_results(instrument: str, tenure: int | None = None):
+    """Get the auction results for a given instrument e.g. bond yield to maturity, cut-off price, bid cover ratio. The instrument must be 'Bond' or 'Bill'. tenure is the number of years e.g. 10 for a 10-year Bond. Ask the user to specify tenure if not provided."""
+    if tenure is None:
+        return "Please specify the tenure (number of years) for the instrument, e.g. 10 for a 10-year Bond."
     with Session(engine) as session:
         auction = data_model.get_auction_results(instrument, tenure, session)
     if not auction:
@@ -139,9 +142,10 @@ def get_auction_results(instrument: str, tenure: int):
 
 
 @tool
-def count_auctions(instrument: str, tenure: int):
-    """Count the total number of auctions for a given instrument. The instrument must be 'Bond' or 'Bill'"""
-    auctions = []
+def count_auctions(instrument: str, tenure: int | None = None):
+    """Count the total number of auctions for a given instrument. The instrument must be 'Bond' or 'Bill'. tenure is the number of years e.g. 10 for a 10-year Bond. Ask the user to specify tenure if not provided."""
+    if tenure is None:
+        return "Please specify the tenure (number of years) for the instrument, e.g. 10 for a 10-year Bond."
     with Session(engine) as session:
         auctions = data_model.count_auctions(instrument, tenure, session)
     if not auctions:
