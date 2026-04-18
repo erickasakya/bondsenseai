@@ -55,7 +55,12 @@ async def upload_secondary(file: UploadFile = File(...), session=Depends(get_ses
     with open(temp_file, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
 
-    df = ingestions.parse_secondary_excel(temp_file)
+    if file.filename.endswith(".pdf"):
+        from ingestions.pdf_parser import parse_secondary_pdf
+        df = parse_secondary_pdf(temp_file)
+    else:
+        df = ingestions.parse_secondary_excel(temp_file)
+
     ingestions.insert_secondary_trades(session, df)
     return {"message": "Secondary trades inserted successfully", "rows": len(df)}
 

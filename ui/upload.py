@@ -21,6 +21,27 @@ sheet_name = st.text_input(
     help="Leave blank it System will update.",
 )
 
+st.divider()
+st.markdown("#### Upload Secondary Market Report (PDF)")
+st.caption("Upload a BoU Government Securities Daily Secondary Market Report PDF.")
+uploaded_secondary = st.file_uploader("Choose Secondary Market PDF", type=["pdf"], key="secondary_pdf")
+
+if uploaded_secondary:
+    col1, col2 = st.columns([1, 3])
+    with col1:
+        if st.button("Upload Secondary PDF", type="primary"):
+            with st.spinner("Parsing and uploading..."):
+                try:
+                    resp = requests.post(
+                        f"{API_URL.replace('upload-calendar', 'upload-secondary')}",
+                        files={"file": (uploaded_secondary.name, uploaded_secondary, "application/pdf")},
+                        timeout=60,
+                    )
+                    result = resp.json()
+                    st.success(f"✅ Inserted {result.get('rows', 0)} trades successfully.")
+                except Exception as e:
+                    st.error(f"Upload failed: {e}")
+
 # --- Preview + validation ---
 df_preview_container = st.empty()
 

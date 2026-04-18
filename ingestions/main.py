@@ -1,6 +1,7 @@
 import pandas as pd
-from sqlmodel import Session, select, func
+from sqlmodel import Session, select
 from db.model import AuctionCalendar, AuctionResult, SecondaryTrade
+from ingestions.pdf_parser import parse_secondary_pdf
 from db.database import get_session
 from fastapi import Depends
 from typing import Annotated
