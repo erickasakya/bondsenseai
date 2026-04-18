@@ -94,16 +94,26 @@ def insert_secondary_trades(session: Session, df: pd.DataFrame):
     session.commit()
 
 
-def get_market_summary(session: Session) -> dict | None:
-    """Compute a daily market summary from the latest trade date."""
-    latest_date = session.exec(
-        select(SecondaryTrade.trade_date).order_by(SecondaryTrade.trade_date.desc())
-    ).first()
-    if not latest_date:
+def get_available_trade_dates(session: Session) -> list:
+    """Return all distinct trade dates available in the DB, newest first."""
+    dates = session.exec(
+        select(SecondaryTrade.trade_date).distinct().order_by(SecondaryTrade.trade_date.desc())
+    ).all()
+    return [str(d) for d in dates]
+
+
+def get_market_summary(session: Session, trade_date: date | None = None) -> dict | None:
+    """Compute a daily market summary for a given date, defaulting to the latest."""
+    if trade_date is None:
+        trade_date = session.exec(
+            select(SecondaryTrade.trade_date).order_by(SecondaryTrade.trade_date.desc())
+        ).first()
+    if not trade_date:
         return None
+    latest_date = trade_date
 
     trades = session.exec(
-        select(SecondaryTrade).where(SecondaryTrade.trade_date == latest_date)
+        select(SecondaryTrade).where(SecondaryTrade.trade_date == trade_date)
     ).all()
 
     total_volume = sum(t.volume for t in trades)
@@ -199,16 +209,17 @@ def get_yield_history(isin: str, session: Session) -> list:
     return history
 
 
-def get_volume_by_instrument(session: Session) -> list:
-    """Get total volume traded per instrument type per day."""
-    latest_date = session.exec(
-        select(SecondaryTrade.trade_date).order_by(SecondaryTrade.trade_date.desc())
-    ).first()
-    if not latest_date:
+def get_volume_by_instrument(session: Session, trade_date: date | None = None) -> list:
+    """Get volume per bond for a given date, defaulting to the latest."""
+    if trade_date is None:
+        trade_date = session.exec(
+            select(SecondaryTrade.trade_date).order_by(SecondaryTrade.trade_date.desc())
+        ).first()
+    if not trade_date:
         return []
 
     trades = session.exec(
-        select(SecondaryTrade).where(SecondaryTrade.trade_date == latest_date)
+        select(SecondaryTrade).where(SecondaryTrade.trade_date == trade_date)
     ).all()
 
     by_isin: dict = {}
