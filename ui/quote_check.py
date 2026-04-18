@@ -12,7 +12,6 @@ st.caption("Compare a bank-quoted price against the latest secondary market refe
 st.divider()
 
 
-@st.cache_data(ttl=300)
 def fetch_bonds():
     try:
         resp = requests.get(f"{API_URL}/bonds/", timeout=10)
@@ -20,6 +19,9 @@ def fetch_bonds():
     except Exception:
         return []
 
+
+if st.button("🔄 Refresh bond list", key="refresh_bonds"):
+    st.cache_data.clear()
 
 bonds = fetch_bonds()
 
