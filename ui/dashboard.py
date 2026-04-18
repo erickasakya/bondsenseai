@@ -13,7 +13,6 @@ CHART_THEME = {
     "bill_color": "#2ecc71",
     "accent": "#e67e22",
     "bg": "#ffffff",
-    "grid": "#f0f0f0",
 }
 
 
@@ -27,25 +26,32 @@ def fmt_ugx(value: float) -> str:
     return f"UGX {value:,.0f}"
 
 
-@st.cache_data(ttl=120)
-def fetch_summary():
+def fetch_trade_dates():
     try:
-        r = requests.get(f"{API_URL}/market-summary/", timeout=10)
-        return r.json() if r.status_code == 200 else None
-    except Exception:
-        return None
-
-
-@st.cache_data(ttl=120)
-def fetch_volume_breakdown():
-    try:
-        r = requests.get(f"{API_URL}/volume-breakdown/", timeout=10)
+        r = requests.get(f"{API_URL}/trade-dates/", timeout=10)
         return r.json() if r.status_code == 200 else []
     except Exception:
         return []
 
 
-@st.cache_data(ttl=120)
+def fetch_summary(selected_date=None):
+    try:
+        params = {"date": selected_date} if selected_date else {}
+        r = requests.get(f"{API_URL}/market-summary/", params=params, timeout=10)
+        return r.json() if r.status_code == 200 else None
+    except Exception:
+        return None
+
+
+def fetch_volume_breakdown(selected_date=None):
+    try:
+        params = {"date": selected_date} if selected_date else {}
+        r = requests.get(f"{API_URL}/volume-breakdown/", params=params, timeout=10)
+        return r.json() if r.status_code == 200 else []
+    except Exception:
+        return []
+
+
 def fetch_yield_history(isin: str):
     try:
         r = requests.get(f"{API_URL}/yield-history/{isin}", timeout=10)
@@ -59,7 +65,28 @@ st.markdown("## 📈 Daily Market Dashboard")
 st.caption("Uganda Government Securities — Secondary Market Activity")
 st.divider()
 
-summary = fetch_summary()
+# ── Date picker in sidebar ────────────────────────────────────────────────────
+trade_dates = fetch_trade_dates()
+
+if trade_dates:
+    with st.sidebar:
+        st.markdown("### 🗓️ View Date")
+        selected_date = st.selectbox(
+            "Select trading date",
+            options=trade_dates,
+            index=0,
+            help="Defaults to the most recent date. Select a past date to view historical performance.",
+            key="dashboard_date",
+        )
+        if selected_date != trade_dates[0]:
+            st.caption(f"📅 Viewing historical data for **{selected_date}**")
+        else:
+            st.caption("📅 Viewing latest available data")
+else:
+    selected_date = None
+
+summary = fetch_summary(selected_date)
+vol_breakdown = fetch_volume_breakdown(selected_date)
 
 if not summary:
     st.info("No market data loaded yet. Upload secondary market reports via the Load Data page.")
@@ -125,7 +152,7 @@ with col_left:
         height=280,
         paper_bgcolor=CHART_THEME["bg"],
     )
-    st.plotly_chart(fig_pie, use_container_width=True)
+    st.plotly_chart(fig_pie, width="stretch")
 
 with col_right:
     st.markdown("#### Top Traded Bonds by Volume")
@@ -141,8 +168,8 @@ with col_right:
             marker_color=CHART_THEME["bond_color"],
             text=[fmt_ugx(v) for v in volumes],
             textposition="outside",
-            hovertemplate="<b>%{x}</b><br>Volume: %{y:,.0f} UGX<br>VWAP Yield: " +
-                          "<br>".join([f"{y}%" for y in ytms]) + "<extra></extra>",
+            customdata=ytms,
+            hovertemplate="<b>%{x}</b><br>Volume: %{y:,.0f} UGX<br>VWAP Yield: %{customdata}%<extra></extra>",
             name="Volume",
         ))
         fig_bar.update_layout(
@@ -155,13 +182,11 @@ with col_right:
             height=280,
             showlegend=False,
         )
-        st.plotly_chart(fig_bar, use_container_width=True)
+        st.plotly_chart(fig_bar, width="stretch")
 
 st.divider()
 
-# ── Charts Row 2: Volume breakdown bubble + yield scatter ─────────────────────
-vol_breakdown = fetch_volume_breakdown()
-
+# ── Charts Row 2: Treemap + Yield scatter ─────────────────────────────────────
 col_left2, col_right2 = st.columns([1, 1])
 
 with col_left2:
@@ -185,10 +210,10 @@ with col_left2:
             height=300,
             coloraxis_showscale=False,
         )
-        st.plotly_chart(fig_treemap, use_container_width=True)
+        st.plotly_chart(fig_treemap, width="stretch")
 
 with col_right2:
-    st.markdown("#### Yield vs Volume (Today's Trades)")
+    st.markdown("#### Yield vs Volume")
     if top_bonds:
         fig_scatter = go.Figure()
         fig_scatter.add_trace(go.Scatter(
@@ -215,7 +240,7 @@ with col_right2:
             height=300,
             showlegend=False,
         )
-        st.plotly_chart(fig_scatter, use_container_width=True)
+        st.plotly_chart(fig_scatter, width="stretch")
 
 st.divider()
 
@@ -235,7 +260,6 @@ if top_bonds:
     if len(history) > 1:
         dates = [h["trade_date"] for h in history]
         ytms = [h["vwap_ytm"] for h in history]
-        prices = [h["vwap_price"] for h in history]
         volumes = [h["total_volume"] for h in history]
 
         fig_line = go.Figure()
@@ -265,7 +289,7 @@ if top_bonds:
             height=350,
             hovermode="x unified",
         )
-        st.plotly_chart(fig_line, use_container_width=True)
+        st.plotly_chart(fig_line, width="stretch")
     else:
         st.caption("Only one day of data available for this bond. Upload more reports to see the trend.")
 
@@ -287,6 +311,6 @@ if top_bonds:
         "isin": "Bond ID",
     })
     df["Volume (UGX)"] = df["Volume (UGX)"].apply(lambda x: f"{x:,.0f}")
-    st.dataframe(df.drop(columns=["Bond ID"]), use_container_width=True, hide_index=True)
+    st.dataframe(df.drop(columns=["Bond ID"]), width="stretch", hide_index=True)
 
 st.caption("⚠️ Data is for informational purposes only and does not constitute investment advice.")
