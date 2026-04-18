@@ -11,10 +11,11 @@ SUGGESTIONS = [
     "📈 What is the yield on a 15-year Bond?",
     "🏦 What is a Treasury Bond?",
     "📊 What was the last 2-year Bond auction result?",
-    "💰 What types of bonds are available in Uganda?",
+    "💰 What types of government securities are available in Uganda?",
 ]
 
-st.markdown("""
+st.markdown(
+    """
     <style>
         .hero { text-align: center; padding: 2rem 0 1rem 0; }
         .hero h1 { font-size: 2.4rem; font-weight: 800; color: #0f1b2d; margin-bottom: 0.2rem; }
@@ -22,7 +23,9 @@ st.markdown("""
         .chip-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 1rem 0 1.5rem 0; }
         .stChatMessage { border-radius: 12px; }
     </style>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -44,12 +47,15 @@ def generate_response(msg: str) -> str:
 
 # --- Hero header (only when no messages yet) ---
 if not st.session_state.messages:
-    st.markdown("""
+    st.markdown(
+        """
         <div class="hero">
             <h1>📊 BondSense AI</h1>
-            <p>Your friendly guide to Uganda Treasury Bonds — no finance jargon.</p>
+            <p>Your friendly guide to Uganda Treasury Bonds.</p>
         </div>
-    """, unsafe_allow_html=True)
+    """,
+        unsafe_allow_html=True,
+    )
 
     st.markdown("<div class='chip-row'>", unsafe_allow_html=True)
     cols = st.columns(len(SUGGESTIONS))
