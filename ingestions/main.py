@@ -80,13 +80,15 @@ def insert_auction_result(session: Session, auction_result_df):
 
 def insert_secondary_trades(session: Session, df: pd.DataFrame):
     for _, row in df.iterrows():
+        trade_date = row["trade_date"]
+        maturity_date = row["maturity_date"]
         trade = SecondaryTrade(
-            trade_date=row["trade_date"].date(),
+            trade_date=trade_date.date() if hasattr(trade_date, "date") and callable(trade_date.date) else trade_date,
             isin=row["isin"],
             instrument=row["instrument"],
             tenure=int(row["tenure"]),
             coupon_rate=float(row["coupon_rate"]),
-            maturity_date=row["maturity_date"].date(),
+            maturity_date=maturity_date.date() if hasattr(maturity_date, "date") and callable(maturity_date.date) else maturity_date,
             clean_price=float(row["clean_price"]),
             yield_to_maturity=float(row["yield_to_maturity"]),
             volume=int(row["volume"]),
