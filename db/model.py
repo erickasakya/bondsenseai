@@ -36,3 +36,17 @@ class AuctionResult(SQLModel, table=True):
     accepted_competitive_bids: int = Field(sa_column=BigInteger())
     accepted_non_competitive_bids: int = Field(sa_column=BigInteger())
     bid_cover_ratio: float
+
+
+class SecondaryTrade(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True, index=True)
+    trade_date: date = Field(index=True)
+    isin: str = Field(index=True)
+    instrument: str = Field(index=True)
+    tenure: int
+    coupon_rate: float
+    maturity_date: date
+    clean_price: float
+    yield_to_maturity: float
+    volume: int = Field(sa_column=BigInteger())
+    currency: str = Field(default="UGX")

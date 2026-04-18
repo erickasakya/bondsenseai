@@ -1,6 +1,6 @@
 import pandas as pd
-from sqlmodel import Session, select
-from db.model import AuctionCalendar, AuctionResult
+from sqlmodel import Session, select, func
+from db.model import AuctionCalendar, AuctionResult, SecondaryTrade
 from db.database import get_session
 from fastapi import Depends
 from typing import Annotated
@@ -20,6 +20,20 @@ def parse_excel(file_path: str) -> pd.DataFrame:
     df["isin"] = df["isin"].str.strip()
     df["rate"] = df["rate"].str.replace("%", "").astype(float)
 
+    return df
+
+
+def parse_secondary_excel(file_path: str) -> pd.DataFrame:
+    df = pd.read_excel(file_path)
+    df["trade_date"] = pd.to_datetime(df["trade_date"], dayfirst=True)
+    df["maturity_date"] = pd.to_datetime(df["maturity_date"], errors="coerce")
+    df["isin"] = df["isin"].str.strip()
+    df["instrument"] = df["instrument"].str.strip()
+    df["tenure"] = pd.to_numeric(df["tenure"], errors="coerce")
+    df["coupon_rate"] = pd.to_numeric(df["coupon_rate"], errors="coerce")
+    df["clean_price"] = pd.to_numeric(df["clean_price"], errors="coerce")
+    df["yield_to_maturity"] = pd.to_numeric(df["yield_to_maturity"], errors="coerce")
+    df["volume"] = pd.to_numeric(df["volume"], errors="coerce")
     return df
 
 
@@ -63,8 +77,77 @@ def insert_auction_result(session: Session, auction_result_df):
     session.commit()
 
 
+def insert_secondary_trades(session: Session, df: pd.DataFrame):
+    for _, row in df.iterrows():
+        trade = SecondaryTrade(
+            trade_date=row["trade_date"].date(),
+            isin=row["isin"],
+            instrument=row["instrument"],
+            tenure=int(row["tenure"]),
+            coupon_rate=float(row["coupon_rate"]),
+            maturity_date=row["maturity_date"].date(),
+            clean_price=float(row["clean_price"]),
+            yield_to_maturity=float(row["yield_to_maturity"]),
+            volume=int(row["volume"]),
+        )
+        session.add(trade)
+    session.commit()
+
+
+def get_vwap(isin: str, session: Session) -> dict | None:
+    """Compute VWAP price and volume-weighted avg YTM for the latest trade date of a given ISIN."""
+    latest_date_stmt = (
+        select(SecondaryTrade.trade_date)
+        .where(SecondaryTrade.isin == isin)
+        .order_by(SecondaryTrade.trade_date.desc())
+    )
+    latest_date = session.exec(latest_date_stmt).first()
+    if not latest_date:
+        return None
+
+    trades_stmt = select(SecondaryTrade).where(
+        SecondaryTrade.isin == isin,
+        SecondaryTrade.trade_date == latest_date,
+    )
+    trades = session.exec(trades_stmt).all()
+    if not trades:
+        return None
+
+    total_volume = sum(t.volume for t in trades)
+    vwap_price = sum(t.clean_price * t.volume for t in trades) / total_volume
+    vwap_ytm = sum(t.yield_to_maturity * t.volume for t in trades) / total_volume
+
+    return {
+        "isin": isin,
+        "trade_date": latest_date,
+        "vwap_price": round(vwap_price, 4),
+        "vwap_ytm": round(vwap_ytm, 4),
+        "total_volume": total_volume,
+        "trade_count": len(trades),
+        "instrument": trades[0].instrument,
+        "tenure": trades[0].tenure,
+        "coupon_rate": trades[0].coupon_rate,
+        "maturity_date": trades[0].maturity_date,
+    }
+
+
+def get_available_bonds(session: Session) -> list:
+    """Return distinct bonds available in secondary market data."""
+    stmt = (
+        select(
+            SecondaryTrade.isin,
+            SecondaryTrade.instrument,
+            SecondaryTrade.tenure,
+            SecondaryTrade.coupon_rate,
+            SecondaryTrade.maturity_date,
+        )
+        .distinct()
+        .order_by(SecondaryTrade.tenure)
+    )
+    return session.exec(stmt).all()
+
+
 def get_calendar(instrument: str, tenure: int, session: Session):
-    """Get the calendar for a given instrument."""
     sql_statement = select(AuctionCalendar).where(
         AuctionCalendar.instrument == instrument, AuctionCalendar.tenure == tenure
     )
@@ -76,7 +159,6 @@ today = date.today()
 
 
 def next_auction(instrument: str, tenure: int, session: Session):
-    """Get the next auction date for a given instrument."""
     sql_statement = (
         select(AuctionCalendar)
         .where(
@@ -91,7 +173,6 @@ def next_auction(instrument: str, tenure: int, session: Session):
 
 
 def last_auction(instrument: str, tenure: int, session: Session):
-    """Get the last auction date for a given instrument."""
     sql_statement = (
         select(AuctionCalendar)
         .where(
@@ -106,7 +187,6 @@ def last_auction(instrument: str, tenure: int, session: Session):
 
 
 def get_auction_results(instrument: str, tenure: int, session: Session):
-    """Get the auction results for a given instrument. Forexample the bond yield to maturity."""
     sql_statement = (
         select(AuctionResult)
         .where(
@@ -121,7 +201,6 @@ def get_auction_results(instrument: str, tenure: int, session: Session):
 
 
 def count_auctions(instrument: str, tenure: int, session: Session):
-    """Count the total number of auctions for a given instrument."""
     sql_statement = select(AuctionCalendar).where(
         AuctionCalendar.instrument == instrument,
         AuctionCalendar.tenure == tenure,

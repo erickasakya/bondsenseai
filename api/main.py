@@ -1,4 +1,4 @@
-from fastapi import FastAPI, UploadFile, File, Depends
+from fastapi import FastAPI, UploadFile, File, Depends, HTTPException
 from db.database import get_session, create_db_and_tables
 import shutil
 from ingestions import main as ingestions
@@ -29,6 +29,12 @@ class ChatRequest(BaseModel):
     user_id: str | None = "default_user"
 
 
+class QuoteCheckRequest(BaseModel):
+    isin: str
+    quoted_price: float
+    face_value: float
+
+
 @app.post("/upload-calendar/")
 async def upload_calendar(file: UploadFile = File(...), session=Depends(get_session)):
     temp_file = f"/tmp/{file.filename}"
@@ -37,16 +43,92 @@ async def upload_calendar(file: UploadFile = File(...), session=Depends(get_sess
 
     df = ingestions.parse_excel(temp_file)
     if "competitive_offer" in df:
-        print(df)
         ingestions.insert_auction_result(session, df)
     else:
         ingestions.insert_calendars(session, df)
     return {"message": "Data inserted successfully", "rows": len(df)}
 
 
+@app.post("/upload-secondary/")
+async def upload_secondary(file: UploadFile = File(...), session=Depends(get_session)):
+    temp_file = f"/tmp/{file.filename}"
+    with open(temp_file, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+
+    df = ingestions.parse_secondary_excel(temp_file)
+    ingestions.insert_secondary_trades(session, df)
+    return {"message": "Secondary trades inserted successfully", "rows": len(df)}
+
+
+@app.get("/bonds/")
+async def list_bonds(session=Depends(get_session)):
+    """List all bonds available in secondary market data."""
+    bonds = ingestions.get_available_bonds(session)
+    return [
+        {
+            "isin": b.isin,
+            "instrument": b.instrument,
+            "tenure": b.tenure,
+            "coupon_rate": b.coupon_rate,
+            "maturity_date": str(b.maturity_date),
+            "label": f"{b.tenure}-Year {b.instrument} | {b.coupon_rate}% | Matures {b.maturity_date}",
+        }
+        for b in bonds
+    ]
+
+
+@app.post("/check-quote/")
+async def check_quote(req: QuoteCheckRequest, session=Depends(get_session)):
+    """Compare a bank quoted price against the latest secondary market VWAP."""
+    vwap_data = ingestions.get_vwap(req.isin, session)
+    if not vwap_data:
+        raise HTTPException(
+            status_code=404,
+            detail="No secondary market data found for this bond. Data may not have been loaded yet.",
+        )
+
+    vwap_price = vwap_data["vwap_price"]
+    vwap_ytm = vwap_data["vwap_ytm"]
+    price_diff = req.quoted_price - vwap_price
+
+    # Approximate bps difference: 1 price point ≈ duration * 100bps (simplified)
+    # We use direct YTM difference in bps as the more accurate measure
+    # quoted price lower than VWAP → bank is offering a worse price → higher implied yield
+    # We estimate quoted YTM shift directionally from price difference
+    price_diff_bps = round(price_diff * 100, 1)  # price points to bps (simplified)
+
+    ugx_impact = round((price_diff / 100) * req.face_value, 2)
+
+    if price_diff < -0.50:
+        verdict = "⚠️ Below market average — consider negotiating a better price."
+    elif price_diff > 0.50:
+        verdict = "✅ Above market average — this is a favourable quote."
+    else:
+        verdict = "🟡 In line with market average."
+
+    return {
+        "isin": req.isin,
+        "instrument": vwap_data["instrument"],
+        "tenure": vwap_data["tenure"],
+        "coupon_rate": vwap_data["coupon_rate"],
+        "maturity_date": str(vwap_data["maturity_date"]),
+        "data_as_of": str(vwap_data["trade_date"]),
+        "market_vwap": vwap_price,
+        "market_vwap_ytm": vwap_ytm,
+        "quoted_price": req.quoted_price,
+        "price_difference": round(price_diff, 4),
+        "price_difference_bps": price_diff_bps,
+        "ugx_impact": ugx_impact,
+        "face_value": req.face_value,
+        "total_volume_traded": vwap_data["total_volume"],
+        "trade_count": vwap_data["trade_count"],
+        "verdict": verdict,
+        "disclaimer": "This is a market comparison tool for informational purposes only. It does not constitute investment advice.",
+    }
+
+
 @app.post("/chat/")
 async def chat_agent(msg: ChatRequest):
-    """Get the chat for a given instrument."""
     user_id = msg.user_id or "default_user"
 
     if user_id not in memory_db:
