@@ -4,14 +4,11 @@ import requests
 import pandas as pd
 import streamlit as st
 
-# --- Config ---
 API_URL = "http://127.0.0.1:8000/upload-calendar/"
 
-st.set_page_config(
-    page_title="BondSense AI - Excel Uploader", page_icon="📄", layout="centered"
-)
-st.title("📄 Upload Excel → FastAPI")
-st.caption("Send an .xlsx file to the API for parsing & DB insert.")
+st.markdown("## 📂 Load Auction Data")
+st.caption("Upload an Excel file to populate the BondSense AI database with auction calendars or results.")
+st.divider()
 
 # --- File uploader ---
 uploaded = st.file_uploader("Choose Excel file (.xlsx)", type=["xlsx"])
