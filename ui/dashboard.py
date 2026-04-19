@@ -66,7 +66,6 @@ def fetch_yield_history(isin: str):
 # ── Header ────────────────────────────────────────────────────────────────────
 st.markdown("## 📈 Daily Market Dashboard")
 st.caption("Uganda Government Securities — Secondary Market Activity")
-st.divider()
 
 # ── Date picker in sidebar ────────────────────────────────────────────────────
 trade_dates = fetch_trade_dates()
@@ -87,6 +86,22 @@ if trade_dates:
             st.caption("📅 Viewing latest available data")
 else:
     selected_date = None
+
+# show selected date as a badge next to the header
+if trade_dates:
+    col_title, col_date = st.columns([3, 1])
+    with col_date:
+        label = f"📅 {selected_date}" if selected_date else ""
+        is_latest = selected_date == trade_dates[0] if trade_dates else True
+        badge_color = "#2ecc71" if is_latest else "#e67e22"
+        st.markdown(
+            f"<div style='text-align:right; padding-top:6px;'>"
+            f"<span style='background:{badge_color};color:white;padding:4px 10px;"
+            f"border-radius:12px;font-size:0.85rem;font-weight:600;'>{label}</span></div>",
+            unsafe_allow_html=True,
+        )
+
+st.divider()
 
 summary = fetch_summary(selected_date)
 vol_breakdown = fetch_volume_breakdown(selected_date)
