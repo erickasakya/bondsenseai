@@ -1,4 +1,4 @@
-from fastapi import FastAPI, UploadFile, File, Depends, HTTPException
+from fastapi import FastAPI, UploadFile, File, Depends, HTTPException, Query
 from db.database import get_session, create_db_and_tables
 import shutil
 from ingestions import main as ingestions
@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from langchain_core.messages import AIMessage, HumanMessage
 import logging
 from langgraph.checkpoint.memory import MemorySaver
+from datetime import date as date_type
 
 logging.basicConfig(level=logging.ERROR)
 
@@ -78,11 +79,17 @@ async def list_bonds(session=Depends(get_session)):
     ]
 
 
+@app.get("/trade-dates/")
+async def trade_dates(session=Depends(get_session)):
+    """Return all available trade dates in the DB."""
+    return ingestions.get_available_trade_dates(session)
+
+
 @app.get("/market-summary/")
-async def market_summary(session=Depends(get_session)):
-    summary = ingestions.get_market_summary(session)
+async def market_summary(date: date_type | None = Query(default=None), session=Depends(get_session)):
+    summary = ingestions.get_market_summary(session, trade_date=date)
     if not summary:
-        raise HTTPException(status_code=404, detail="No secondary market data available yet.")
+        raise HTTPException(status_code=404, detail="No secondary market data available for this date.")
     return summary
 
 
@@ -95,10 +102,10 @@ async def yield_history(isin: str, session=Depends(get_session)):
 
 
 @app.get("/volume-breakdown/")
-async def volume_breakdown(session=Depends(get_session)):
-    data = ingestions.get_volume_by_instrument(session)
+async def volume_breakdown(date: date_type | None = Query(default=None), session=Depends(get_session)):
+    data = ingestions.get_volume_by_instrument(session, trade_date=date)
     if not data:
-        raise HTTPException(status_code=404, detail="No secondary market data available yet.")
+        raise HTTPException(status_code=404, detail="No secondary market data available for this date.")
     return data
 
 

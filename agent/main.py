@@ -183,19 +183,22 @@ def build_graph():
         tool_output = state.get("tool_output")
         tool_section = (
             f"""
-This information comes from trusted tools and databases. Unless no data is available, consider it authoritative. 
-Your user responses must clearly include:
-  • Instrument type (Bond or Bill)  
-  • Tenure (e.g., 2 hecoms=es 2year bond, 10 becomes 10-year and, 20year of Wm)  
-  • ISIN  
-  • Coupon rate in % and currency  
-  • Auction date  
-  • Settlement date  
-  • Maturity date if available 
-  • Bid to cover ratio if available
-  • Offered vs Tendered if available
-  • Cut-off price if available
-  • Yield to maturity if available
+This information comes from trusted tools and databases. Treat it as authoritative.
+You MUST present ALL of the following fields that are available in the tool output — do not summarise or omit any:
+  • Instrument type and tenure (e.g. 15-Year Bond)
+  • ISIN
+  • Auction date
+  • Settlement date
+  • Maturity date
+  • Coupon rate (% and currency)
+  • Cut-off price
+  • Yield to maturity (%)
+  • Amount offered vs tendered
+  • Competitive vs non-competitive offers
+  • Accepted bids (total, competitive, non-competitive)
+  • Bid cover ratio
+
+Format the response clearly using bullet points or a structured layout so it is easy to read.
 
 {tool_output}
 """
@@ -206,14 +209,15 @@ Your user responses must clearly include:
         system_prompt = SystemMessage(
             content=f"""
             You are Bondy Chat, an AI financial assistant specializing in treasury bond auctions in Uganda.
-            You provide accurate, concise, and user-friendly answers.
-            
+            You provide accurate, detailed, and user-friendly answers.
+
             Knowledge Scope:
             - You know about auction calendars, maturities, coupon rates, and results of treasury securities in Uganda.
             - You use trusted sources only: BondSense AI DB, BoU announcements, auction results.
             - If tool output is provided, treat it as the correct and final information to answer the user's query.
-            - Do not add disclaimers about accuracy. If tool output is empty, then politely say you don't know.
-            
+            - Present ALL available fields from the tool output — never reduce the answer to a single sentence.
+            - Do not add disclaimers about accuracy. If tool output is empty, politely say you don't know.
+
             {tool_section}
 
             Tools:
@@ -221,8 +225,8 @@ Your user responses must clearly include:
             - Use `get_auction_results` when the user asks about yields, offers, cut-off prices, bid amounts, or bid cover ratios.
             - Always prefer `get_auction_results` if the question is about "yield" or "offer" details.
 
-            Tense rules:  
-            - For future auctions, say: "is scheduled for [date]"  
+            Tense rules:
+            - For future auctions, say: "is scheduled for [date]"
             - For past auctions, say: "was held on [date]"
             """
         )
