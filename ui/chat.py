@@ -219,10 +219,10 @@ if not st.session_state.messages:
     st.markdown(
         """
         <div style="text-align:center;padding:2rem 0 1rem 0;">
-            <h1 style="font-size:2.4rem;font-weight:800;color:#0f1b2d;margin-bottom:0.2rem;">
+            <h1 style="font-size:2.4rem;font-weight:800;color:#c8d8e8;margin-bottom:0.2rem;">
                 📊 BondSense AI
             </h1>
-            <p style="font-size:1rem;color:#6b7280;">
+            <p style="font-size:1rem;color:#7eb3e0;">
                 Your friendly guide to Uganda Government Securities — no finance jargon.
             </p>
         </div>
