@@ -285,6 +285,33 @@ def get_available_bonds(session: Session) -> list:
     return session.exec(stmt).all()
 
 
+def get_auctions_for_month(year: int, month: int, session: Session) -> list:
+    """Return all auction calendar entries for a given year/month."""
+    from calendar import monthrange
+    first_day = date(year, month, 1)
+    last_day = date(year, month, monthrange(year, month)[1])
+    rows = session.exec(
+        select(AuctionCalendar)
+        .where(
+            AuctionCalendar.auction_date >= first_day,
+            AuctionCalendar.auction_date <= last_day,
+        )
+        .order_by(AuctionCalendar.auction_date.asc())
+    ).all()
+    return [
+        {
+            "auction_date": str(r.auction_date),
+            "instrument": r.instrument,
+            "tenure": r.tenure,
+            "isin": r.isin,
+            "rate": float(r.rate) if r.rate else None,
+            "settlement_date": str(r.settlement_date),
+            "maturity_date": str(r.maturity_date),
+        }
+        for r in rows
+    ]
+
+
 def get_calendar(instrument: str, tenure: int, session: Session):
     sql_statement = select(AuctionCalendar).where(
         AuctionCalendar.instrument == instrument, AuctionCalendar.tenure == tenure

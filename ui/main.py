@@ -32,6 +32,9 @@ dashboard = st.Page(
 retrieve_generate_chat = st.Page(
     "chat.py", title="BondyChat", icon=":material/chat:"
 )
+auction_cal = st.Page(
+    "auction_calendar.py", title="Auction Calendar", icon=":material/calendar_month:"
+)
 quote_checker = st.Page(
     "quote_check.py", title="Check My Quote", icon=":material/price_check:"
 )
@@ -39,5 +42,5 @@ load_split_store = st.Page(
     "upload.py", title="Load Data", icon=":material/upload_file:"
 )
 
-pg = st.navigation([dashboard, retrieve_generate_chat, quote_checker, load_split_store])
+pg = st.navigation([dashboard, retrieve_generate_chat, auction_cal, quote_checker, load_split_store])
 pg.run()
