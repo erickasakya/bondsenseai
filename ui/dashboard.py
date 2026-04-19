@@ -29,6 +29,79 @@ def fmt_ugx(value: float) -> str:
     return f"UGX {value:,.0f}"
 
 
+def fetch_next_auctions():
+    try:
+        r = requests.get(f"{API_URL}/next-auctions/", timeout=10)
+        return r.json() if r.status_code == 200 else []
+    except Exception:
+        return []
+
+
+def build_marquee(auctions: list) -> str:
+    if not auctions:
+        return ""
+
+    # Group by auction_date
+    by_date: dict = {}
+    for a in auctions:
+        by_date.setdefault(a["auction_date"], []).append(a)
+
+    segments = []
+    for auction_date, bonds in by_date.items():
+        from datetime import datetime, date as date_type
+
+        d = datetime.strptime(auction_date, "%Y-%m-%d").date()
+        today = date_type.today()
+        days_away = (d - today).days
+
+        if days_away == 0:
+            when = "<span style='color:#e67e22;font-weight:700;'>TODAY</span>"
+        elif days_away == 1:
+            when = "<span style='color:#f1c40f;font-weight:700;'>TOMORROW</span>"
+        else:
+            when = f"<span style='color:#7eb3e0;font-weight:600;'>in {days_away} days</span>"
+
+        bond_labels = " &nbsp;·&nbsp; ".join(
+            f"<span style='background:#1e3a5f;color:#fff;padding:1px 7px;"
+            f"border-radius:8px;font-size:0.8rem;font-weight:600;'>"
+            f"{b['tenure']}Y {b['rate']}%</span>"
+            for b in bonds
+        )
+        settlement = bonds[0]["settlement_date"]
+        segments.append(
+            f"🗓️ <strong>{d.strftime('%d %b %Y')}</strong> ({when}) &nbsp;—&nbsp; "
+            f"{bond_labels} &nbsp;·&nbsp; "
+            f"<span style='color:#aab8c8;font-size:0.82rem;'>Settlement: {settlement}</span>"
+        )
+
+    content = "&nbsp;&nbsp;&nbsp;&nbsp;❙&nbsp;&nbsp;&nbsp;&nbsp;".join(segments)
+    return f"""
+    <div style='
+        background: linear-gradient(90deg, #0a1628 0%, #0f1b2d 100%);
+        border: 1px solid #1e3a5f;
+        border-radius: 8px;
+        padding: 10px 0;
+        overflow: hidden;
+        margin-bottom: 0.5rem;
+    '>
+        <div style='display:flex;align-items:center;'>
+            <span style='
+                background:#1e3a5f;color:#7eb3e0;
+                padding:8px 14px;font-size:0.75rem;
+                font-weight:700;letter-spacing:0.08em;
+                white-space:nowrap;flex-shrink:0;
+                border-right:1px solid #2a3a50;
+                margin-right:12px;
+            '>📅 UPCOMING BOND AUCTIONS BY BOU</span>
+            <marquee behavior="scroll" direction="left" scrollamount="4"
+                style='color:#c8d8e8;font-size:0.85rem;line-height:1.6;flex:1;'>
+                {content}
+            </marquee>
+        </div>
+    </div>
+    """
+
+
 def fetch_trade_dates():
     try:
         r = requests.get(f"{API_URL}/trade-dates/", timeout=10)
@@ -66,6 +139,12 @@ def fetch_yield_history(isin: str):
 # ── Header ────────────────────────────────────────────────────────────────────
 st.markdown("## 📈 Daily Market Dashboard")
 st.caption("Uganda Government Securities — Secondary Market Activity")
+
+# ── Upcoming auctions marquee ─────────────────────────────────────────────────
+next_auctions = fetch_next_auctions()
+marquee_html = build_marquee(next_auctions)
+if marquee_html:
+    st.markdown(marquee_html, unsafe_allow_html=True)
 
 # ── Date picker in sidebar ────────────────────────────────────────────────────
 trade_dates = fetch_trade_dates()
@@ -107,7 +186,9 @@ summary = fetch_summary(selected_date)
 vol_breakdown = fetch_volume_breakdown(selected_date)
 
 if not summary:
-    st.info("No market data loaded yet. Upload secondary market reports via the Load Data page.")
+    st.info(
+        "No market data loaded yet. Upload secondary market reports via the Load Data page."
+    )
     st.stop()
 
 trade_date = summary["trade_date"]
@@ -146,7 +227,7 @@ col3.metric("Treasury Bills", fmt_ugx(bill_vol), f"{bill_pct}% of total")
 col4.metric(
     "Bond Yield Range",
     f"{ytm_min}% – {ytm_max}%" if ytm_min and ytm_max else "N/A",
-    help="Min to max yield across all bond trades today"
+    help="Min to max yield across all bond trades today",
 )
 
 st.divider()
@@ -156,14 +237,16 @@ col_left, col_right = st.columns([1, 2])
 
 with col_left:
     st.markdown("#### Bond vs Bill Volume")
-    fig_pie = go.Figure(go.Pie(
-        labels=["Treasury Bonds", "Treasury Bills"],
-        values=[bond_vol, bill_vol],
-        hole=0.55,
-        marker_colors=[CHART_THEME["bond_color"], CHART_THEME["bill_color"]],
-        textinfo="label+percent",
-        hovertemplate="%{label}<br>%{value:,.0f} UGX<extra></extra>",
-    ))
+    fig_pie = go.Figure(
+        go.Pie(
+            labels=["Treasury Bonds", "Treasury Bills"],
+            values=[bond_vol, bill_vol],
+            hole=0.55,
+            marker_colors=[CHART_THEME["bond_color"], CHART_THEME["bill_color"]],
+            textinfo="label+percent",
+            hovertemplate="%{label}<br>%{value:,.0f} UGX<extra></extra>",
+        )
+    )
     fig_pie.update_layout(
         showlegend=False,
         margin=dict(t=10, b=10, l=10, r=10),
@@ -180,16 +263,18 @@ with col_right:
         ytms = [b["vwap_ytm"] for b in top_bonds]
 
         fig_bar = go.Figure()
-        fig_bar.add_trace(go.Bar(
-            x=labels,
-            y=volumes,
-            marker_color=CHART_THEME["bond_color"],
-            text=[fmt_ugx(v) for v in volumes],
-            textposition="outside",
-            customdata=ytms,
-            hovertemplate="<b>%{x}</b><br>Volume: %{y:,.0f} UGX<br>VWAP Yield: %{customdata}%<extra></extra>",
-            name="Volume",
-        ))
+        fig_bar.add_trace(
+            go.Bar(
+                x=labels,
+                y=volumes,
+                marker_color=CHART_THEME["bond_color"],
+                text=[fmt_ugx(v) for v in volumes],
+                textposition="outside",
+                customdata=ytms,
+                hovertemplate="<b>%{x}</b><br>Volume: %{y:,.0f} UGX<br>VWAP Yield: %{customdata}%<extra></extra>",
+                name="Volume",
+            )
+        )
         fig_bar.update_layout(
             xaxis_title=None,
             yaxis_title="Volume (UGX)",
@@ -199,8 +284,16 @@ with col_right:
             margin=dict(t=20, b=10, l=10, r=10),
             height=280,
             showlegend=False,
-            xaxis=dict(tickfont=CHART_THEME["tick_font"], title_font=CHART_THEME["title_font"], color=CHART_THEME["axis_color"]),
-            yaxis=dict(tickfont=CHART_THEME["tick_font"], title_font=CHART_THEME["title_font"], color=CHART_THEME["axis_color"]),
+            xaxis=dict(
+                tickfont=CHART_THEME["tick_font"],
+                title_font=CHART_THEME["title_font"],
+                color=CHART_THEME["axis_color"],
+            ),
+            yaxis=dict(
+                tickfont=CHART_THEME["tick_font"],
+                title_font=CHART_THEME["title_font"],
+                color=CHART_THEME["axis_color"],
+            ),
         )
         st.plotly_chart(fig_bar, width="stretch")
 
@@ -236,20 +329,22 @@ with col_right2:
     st.markdown("#### Yield vs Volume")
     if top_bonds:
         fig_scatter = go.Figure()
-        fig_scatter.add_trace(go.Scatter(
-            x=[b["vwap_ytm"] for b in top_bonds],
-            y=[b["volume"] for b in top_bonds],
-            mode="markers+text",
-            marker=dict(
-                size=[max(12, b["trade_count"] * 4) for b in top_bonds],
-                color=CHART_THEME["bond_color"],
-                opacity=0.8,
-                line=dict(width=1, color="white"),
-            ),
-            text=[f"{b['coupon_rate']}%" for b in top_bonds],
-            textposition="top center",
-            hovertemplate="<b>%{text}</b><br>Yield: %{x}%<br>Volume: %{y:,.0f} UGX<extra></extra>",
-        ))
+        fig_scatter.add_trace(
+            go.Scatter(
+                x=[b["vwap_ytm"] for b in top_bonds],
+                y=[b["volume"] for b in top_bonds],
+                mode="markers+text",
+                marker=dict(
+                    size=[max(12, b["trade_count"] * 4) for b in top_bonds],
+                    color=CHART_THEME["bond_color"],
+                    opacity=0.8,
+                    line=dict(width=1, color="white"),
+                ),
+                text=[f"{b['coupon_rate']}%" for b in top_bonds],
+                textposition="top center",
+                hovertemplate="<b>%{text}</b><br>Yield: %{x}%<br>Volume: %{y:,.0f} UGX<extra></extra>",
+            )
+        )
         fig_scatter.update_layout(
             xaxis_title="VWAP Yield (%)",
             yaxis_title="Volume (UGX)",
@@ -259,8 +354,16 @@ with col_right2:
             margin=dict(t=20, b=10, l=10, r=10),
             height=300,
             showlegend=False,
-            xaxis=dict(tickfont=CHART_THEME["tick_font"], title_font=CHART_THEME["title_font"], color=CHART_THEME["axis_color"]),
-            yaxis=dict(tickfont=CHART_THEME["tick_font"], title_font=CHART_THEME["title_font"], color=CHART_THEME["axis_color"]),
+            xaxis=dict(
+                tickfont=CHART_THEME["tick_font"],
+                title_font=CHART_THEME["title_font"],
+                color=CHART_THEME["axis_color"],
+            ),
+            yaxis=dict(
+                tickfont=CHART_THEME["tick_font"],
+                title_font=CHART_THEME["title_font"],
+                color=CHART_THEME["axis_color"],
+            ),
         )
         st.plotly_chart(fig_scatter, width="stretch")
 
@@ -275,7 +378,9 @@ if top_bonds:
         f"{b['coupon_rate']}% Bond — Matures {b['maturity_date']}": b["isin"]
         for b in top_bonds
     }
-    selected_label = st.selectbox("Select Bond", options=list(bond_options.keys()), key="yield_history_select")
+    selected_label = st.selectbox(
+        "Select Bond", options=list(bond_options.keys()), key="yield_history_select"
+    )
     selected_isin = bond_options[selected_label]
 
     history = fetch_yield_history(selected_isin)
@@ -285,36 +390,68 @@ if top_bonds:
         volumes = [h["total_volume"] for h in history]
 
         fig_line = go.Figure()
-        fig_line.add_trace(go.Scatter(
-            x=dates, y=ytms,
-            mode="lines+markers",
-            name="VWAP Yield (%)",
-            line=dict(color=CHART_THEME["bond_color"], width=2.5),
-            marker=dict(size=8),
-            hovertemplate="Date: %{x}<br>Yield: %{y}%<extra></extra>",
-        ))
-        fig_line.add_trace(go.Bar(
-            x=dates, y=volumes,
-            name="Volume (UGX)",
-            yaxis="y2",
-            marker_color=CHART_THEME["accent"],
-            opacity=0.3,
-            hovertemplate="Date: %{x}<br>Volume: %{y:,.0f} UGX<extra></extra>",
-        ))
+        fig_line.add_trace(
+            go.Scatter(
+                x=dates,
+                y=ytms,
+                mode="lines+markers",
+                name="VWAP Yield (%)",
+                line=dict(color=CHART_THEME["bond_color"], width=2.5),
+                marker=dict(size=8),
+                hovertemplate="Date: %{x}<br>Yield: %{y}%<extra></extra>",
+            )
+        )
+        fig_line.add_trace(
+            go.Bar(
+                x=dates,
+                y=volumes,
+                name="Volume (UGX)",
+                yaxis="y2",
+                marker_color=CHART_THEME["accent"],
+                opacity=0.3,
+                hovertemplate="Date: %{x}<br>Volume: %{y:,.0f} UGX<extra></extra>",
+            )
+        )
         fig_line.update_layout(
-            yaxis=dict(title="Yield (%)", ticksuffix="%", tickfont=CHART_THEME["tick_font"], title_font=CHART_THEME["title_font"], color=CHART_THEME["axis_color"]),
-            yaxis2=dict(title="Volume (UGX)", overlaying="y", side="right", tickformat=".2s", showgrid=False, tickfont=CHART_THEME["tick_font"], title_font=CHART_THEME["title_font"], color=CHART_THEME["axis_color"]),
-            xaxis=dict(tickfont=CHART_THEME["tick_font"], color=CHART_THEME["axis_color"]),
+            yaxis=dict(
+                title="Yield (%)",
+                ticksuffix="%",
+                tickfont=CHART_THEME["tick_font"],
+                title_font=CHART_THEME["title_font"],
+                color=CHART_THEME["axis_color"],
+            ),
+            yaxis2=dict(
+                title="Volume (UGX)",
+                overlaying="y",
+                side="right",
+                tickformat=".2s",
+                showgrid=False,
+                tickfont=CHART_THEME["tick_font"],
+                title_font=CHART_THEME["title_font"],
+                color=CHART_THEME["axis_color"],
+            ),
+            xaxis=dict(
+                tickfont=CHART_THEME["tick_font"], color=CHART_THEME["axis_color"]
+            ),
             plot_bgcolor=CHART_THEME["bg"],
             paper_bgcolor=CHART_THEME["bg"],
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(color="#333333")),
+            legend=dict(
+                orientation="h",
+                yanchor="bottom",
+                y=1.02,
+                xanchor="right",
+                x=1,
+                font=dict(color="#333333"),
+            ),
             margin=dict(t=30, b=10, l=10, r=10),
             height=350,
             hovermode="x unified",
         )
         st.plotly_chart(fig_line, width="stretch")
     else:
-        st.caption("Only one day of data available for this bond. Upload more reports to see the trend.")
+        st.caption(
+            "Only one day of data available for this bond. Upload more reports to see the trend."
+        )
 
 st.divider()
 
@@ -322,18 +459,23 @@ st.divider()
 st.markdown("#### 🏆 Top Traded Bonds — Detail")
 if top_bonds:
     import pandas as pd
+
     df = pd.DataFrame(top_bonds)
-    df = df.rename(columns={
-        "coupon_rate": "Coupon Rate (%)",
-        "maturity_date": "Maturity Date",
-        "tenure": "Tenure (Yrs)",
-        "volume": "Volume (UGX)",
-        "vwap_ytm": "VWAP Yield (%)",
-        "vwap_price": "VWAP Price",
-        "trade_count": "No. of Trades",
-        "isin": "Bond ID",
-    })
+    df = df.rename(
+        columns={
+            "coupon_rate": "Coupon Rate (%)",
+            "maturity_date": "Maturity Date",
+            "tenure": "Tenure (Yrs)",
+            "volume": "Volume (UGX)",
+            "vwap_ytm": "VWAP Yield (%)",
+            "vwap_price": "VWAP Price",
+            "trade_count": "No. of Trades",
+            "isin": "Bond ID",
+        }
+    )
     df["Volume (UGX)"] = df["Volume (UGX)"].apply(lambda x: f"{x:,.0f}")
     st.dataframe(df.drop(columns=["Bond ID"]), width="stretch", hide_index=True)
 
-st.caption("⚠️ Data is for informational purposes only and does not constitute investment advice.")
+st.caption(
+    "⚠️ Data is for informational purposes only and does not constitute investment advice."
+)

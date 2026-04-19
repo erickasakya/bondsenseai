@@ -79,6 +79,12 @@ async def list_bonds(session=Depends(get_session)):
     ]
 
 
+@app.get("/next-auctions/")
+async def next_auctions(session=Depends(get_session)):
+    """Return upcoming primary market auction entries from today."""
+    return ingestions.get_next_auctions(session)
+
+
 @app.get("/auction-calendar/")
 async def auction_calendar(year: int = Query(...), month: int = Query(...), session=Depends(get_session)):
     """Return all primary market auction entries for a given year and month."""
