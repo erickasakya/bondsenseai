@@ -13,6 +13,9 @@ CHART_THEME = {
     "bill_color": "#2ecc71",
     "accent": "#e67e22",
     "bg": "#ffffff",
+    "axis_color": "#333333",
+    "tick_font": dict(color="#333333", size=12),
+    "title_font": dict(color="#333333", size=13),
 }
 
 
@@ -181,6 +184,8 @@ with col_right:
             margin=dict(t=20, b=10, l=10, r=10),
             height=280,
             showlegend=False,
+            xaxis=dict(tickfont=CHART_THEME["tick_font"], title_font=CHART_THEME["title_font"], color=CHART_THEME["axis_color"]),
+            yaxis=dict(tickfont=CHART_THEME["tick_font"], title_font=CHART_THEME["title_font"], color=CHART_THEME["axis_color"]),
         )
         st.plotly_chart(fig_bar, width="stretch")
 
@@ -239,6 +244,8 @@ with col_right2:
             margin=dict(t=20, b=10, l=10, r=10),
             height=300,
             showlegend=False,
+            xaxis=dict(tickfont=CHART_THEME["tick_font"], title_font=CHART_THEME["title_font"], color=CHART_THEME["axis_color"]),
+            yaxis=dict(tickfont=CHART_THEME["tick_font"], title_font=CHART_THEME["title_font"], color=CHART_THEME["axis_color"]),
         )
         st.plotly_chart(fig_scatter, width="stretch")
 
@@ -280,11 +287,12 @@ if top_bonds:
             hovertemplate="Date: %{x}<br>Volume: %{y:,.0f} UGX<extra></extra>",
         ))
         fig_line.update_layout(
-            yaxis=dict(title="Yield (%)", ticksuffix="%"),
-            yaxis2=dict(title="Volume (UGX)", overlaying="y", side="right", tickformat=".2s", showgrid=False),
+            yaxis=dict(title="Yield (%)", ticksuffix="%", tickfont=CHART_THEME["tick_font"], title_font=CHART_THEME["title_font"], color=CHART_THEME["axis_color"]),
+            yaxis2=dict(title="Volume (UGX)", overlaying="y", side="right", tickformat=".2s", showgrid=False, tickfont=CHART_THEME["tick_font"], title_font=CHART_THEME["title_font"], color=CHART_THEME["axis_color"]),
+            xaxis=dict(tickfont=CHART_THEME["tick_font"], color=CHART_THEME["axis_color"]),
             plot_bgcolor=CHART_THEME["bg"],
             paper_bgcolor=CHART_THEME["bg"],
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1, font=dict(color="#333333")),
             margin=dict(t=30, b=10, l=10, r=10),
             height=350,
             hovermode="x unified",
