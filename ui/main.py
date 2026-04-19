@@ -10,9 +10,14 @@ st.set_page_config(
 st.markdown("""
     <style>
         [data-testid="stSidebar"] { background-color: #0f1b2d; }
-        [data-testid="stSidebar"] * { color: #e8edf2 !important; }
-        [data-testid="stSidebarNav"] a { border-radius: 8px; padding: 6px 12px; }
+        [data-testid="stSidebarNav"] a { color: #e8edf2 !important; border-radius: 8px; padding: 6px 12px; }
         [data-testid="stSidebarNav"] a:hover { background-color: #1e3a5f; }
+        [data-testid="stSidebar"] h1,
+        [data-testid="stSidebar"] h2,
+        [data-testid="stSidebar"] h3,
+        [data-testid="stSidebar"] p,
+        [data-testid="stSidebar"] span,
+        [data-testid="stSidebar"] .stMarkdown { color: #e8edf2 !important; }
     </style>
 """, unsafe_allow_html=True)
 
